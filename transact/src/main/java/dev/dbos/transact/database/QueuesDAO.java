@@ -238,7 +238,7 @@ class QueuesDAO {
             started_at_epoch_ms = ?,
             workflow_deadline_epoch_ms = CASE
                 WHEN workflow_timeout_ms IS NOT NULL AND workflow_deadline_epoch_ms IS NULL
-                THEN EXTRACT(epoch FROM NOW()) * 1000 + workflow_timeout_ms
+                THEN ? + workflow_timeout_ms
                 ELSE workflow_deadline_epoch_ms
             END
         WHERE workflow_uuid = ?
@@ -257,7 +257,8 @@ class QueuesDAO {
           ps.setString(2, appVersion);
           ps.setString(3, executorId);
           ps.setLong(4, now);
-          ps.setString(5, id);
+          ps.setLong(5, now);
+          ps.setString(6, id);
           ps.executeUpdate();
           updatedWorkflowIds.add(id);
         }

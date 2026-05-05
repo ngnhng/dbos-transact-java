@@ -415,9 +415,10 @@ class WorkflowDAO {
     Objects.requireNonNull(workflowId, "workflowId must not be null");
     Objects.requireNonNull(delay, "delay must not be null");
 
+    long updatedAt = System.currentTimeMillis();
     Instant resolved = null;
     if (delay instanceof WorkflowDelay.Delay d) {
-      resolved = Instant.now().plus(d.delay());
+      resolved = Instant.ofEpochMilli(updatedAt).plus(d.delay());
     } else if (delay instanceof WorkflowDelay.DelayUntil du) {
       resolved = du.delayUntil();
     }
@@ -430,7 +431,7 @@ class WorkflowDAO {
         """
           UPDATE "%s".workflow_status
              SET delay_until_epoch_ms = ?,
-                 updated_at = EXTRACT(epoch FROM NOW()) * 1000
+                 updated_at = ?
            WHERE workflow_uuid = ?
              AND status = ?
         """
@@ -438,8 +439,9 @@ class WorkflowDAO {
     try (var conn = dataSource.getConnection();
         var stmt = conn.prepareStatement(sql)) {
       stmt.setLong(1, resolved.toEpochMilli());
-      stmt.setString(2, workflowId);
-      stmt.setString(3, WorkflowState.DELAYED.name());
+      stmt.setLong(2, updatedAt);
+      stmt.setString(3, workflowId);
+      stmt.setString(4, WorkflowState.DELAYED.name());
 
       stmt.executeUpdate();
     }
@@ -926,6 +928,7 @@ class WorkflowDAO {
     if (filtered.isEmpty()) {
       return;
     }
+    long updatedAt = System.currentTimeMillis();
     String sql =
         """
           UPDATE "%s".workflow_status
@@ -933,7 +936,7 @@ class WorkflowDAO {
               queue_name = NULL,
               deduplication_id = NULL,
               started_at_epoch_ms = NULL,
-              updated_at = (EXTRACT(EPOCH FROM now()) * 1000)::bigint
+              updated_at = ?
           WHERE workflow_uuid = ANY(?)
             AND status NOT IN (?, ?)
         """
@@ -944,9 +947,10 @@ class WorkflowDAO {
       Array array = conn.createArrayOf("text", filtered.toArray(String[]::new));
       try {
         stmt.setString(1, WorkflowState.CANCELLED.name());
-        stmt.setArray(2, array);
-        stmt.setString(3, WorkflowState.SUCCESS.name());
-        stmt.setString(4, WorkflowState.ERROR.name());
+        stmt.setLong(2, updatedAt);
+        stmt.setArray(3, array);
+        stmt.setString(4, WorkflowState.SUCCESS.name());
+        stmt.setString(5, WorkflowState.ERROR.name());
         stmt.executeUpdate();
       } finally {
         array.free();
@@ -959,6 +963,7 @@ class WorkflowDAO {
     if (filtered.isEmpty()) {
       return;
     }
+    long updatedAt = System.currentTimeMillis();
 
     String sql =
         """
@@ -969,7 +974,7 @@ class WorkflowDAO {
               workflow_deadline_epoch_ms = NULL,
               deduplication_id = NULL,
               started_at_epoch_ms = NULL,
-              updated_at = (EXTRACT(EPOCH FROM now()) * 1000)::bigint
+              updated_at = ?
           WHERE workflow_uuid = ANY(?)
             AND status NOT IN (?, ?)
         """
@@ -981,9 +986,10 @@ class WorkflowDAO {
       try {
         stmt.setString(1, WorkflowState.ENQUEUED.name());
         stmt.setString(2, Objects.requireNonNullElse(queueName, Constants.DBOS_INTERNAL_QUEUE));
-        stmt.setArray(3, array);
-        stmt.setString(4, WorkflowState.SUCCESS.name());
-        stmt.setString(5, WorkflowState.ERROR.name());
+        stmt.setLong(3, updatedAt);
+        stmt.setArray(4, array);
+        stmt.setString(5, WorkflowState.SUCCESS.name());
+        stmt.setString(6, WorkflowState.ERROR.name());
         stmt.executeUpdate();
       } finally {
         array.free();
